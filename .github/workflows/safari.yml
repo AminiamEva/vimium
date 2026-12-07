@@ -1,0 +1,56 @@
+name: Safari build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 20
+    env:
+      PUPPETEER_SKIP_DOWNLOAD: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.7.12
+      - name: Record build environment
+        run: |
+          sw_vers
+          uname -m
+          xcodebuild -version
+          deno --version
+      - name: Run Vimium unit tests
+        run: ./make.js test-unit
+      - name: Generate Safari Xcode project
+        run: ./make.js package-safari bundle_id=io.github.aminiameva.Vimium
+      - name: Build Apple Silicon app
+        run: |
+          xcodebuild -project dist/safari/Vimium/Vimium.xcodeproj -scheme Vimium \
+            -configuration Debug -destination 'generic/platform=macOS' \
+            -derivedDataPath dist/safari/DerivedData ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build
+      - name: Sign and validate development app
+        run: |
+          app=dist/safari/DerivedData/Build/Products/Debug/Vimium.app
+          extension="$(find "$app/Contents/PlugIns" -maxdepth 1 -name '*.appex' -print -quit)"
+          test -d "$extension"
+          manifest="$(find "$extension/Contents/Resources" -name manifest.json -print -quit)"
+          test -f "$manifest"
+          test "$(jq -r '.manifest_version' "$manifest")" = 3
+          worker="$(jq -er '.background.service_worker' "$manifest")"
+          test -f "$(dirname "$manifest")/$worker"
+          codesign --force --sign - "$extension"
+          codesign --force --sign - "$app"
+          codesign --verify --deep --strict "$app"
+          lipo -verify_arch arm64 "$app/Contents/MacOS/Vimium"
+          ditto -c -k --keepParent "$app" dist/safari/Vimium-macOS-arm64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Vimium-macOS-arm64
+          path: dist/safari/Vimium-macOS-arm64.zip
+          if-no-files-found: error
