@@ -12,6 +12,9 @@ jobs:
   build:
     runs-on: macos-15
     timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
     env:
       PUPPETEER_SKIP_DOWNLOAD: "true"
     steps:
@@ -22,7 +25,7 @@ jobs:
       - name: Record build environment
         run: |
           sw_vers
-          uname -m
+          test "$(uname -m)" = arm64
           xcodebuild -version
           deno --version
       - name: Run Vimium unit tests
