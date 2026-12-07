@@ -121,8 +121,8 @@ You need Xcode for this.
    project in `dist/safari/Vimium`. You can set the bundle ID with `bundle_id=<id>`.
 1. Open `dist/safari/Vimium/Vimium.xcodeproj` in Xcode, choose your team in Signing & Capabilities
    for both targets, and run the "Vimium" scheme.
-1. In Safari turn on the extension in Settings > Extensions. If it's not signed, first turn on
-   Develop > Allow Unsigned Extensions (Safari turns it off after every restart).
+1. In Safari turn on the extension in Settings > Extensions. For development builds, see
+   [Build and install](SAFARI.md#build-and-install).
 
 In Safari these don't work: history and bookmarks in the Vomnibar, and restoring closed tabs.
 

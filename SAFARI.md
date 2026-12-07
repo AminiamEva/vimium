@@ -9,9 +9,11 @@ generates the native macOS host and embeds the extension.
 Open **Actions → Safari build → Run workflow** for the desired revision. The Apple Silicon job runs
 the upstream unit tests, generates the Xcode project and builds the host and extension. A successful
 run publishes the `Vimium-macOS-arm64` artifact. Extract both ZIP layers if needed, move
-`Vimium.app` to Applications and open it on the test Mac. In Safari, enable **Allow Unsigned
-Extensions** in the Develop menu for the current session, enable Vimium under **Settings →
-Extensions**, and grant access to the test site. The artifact uses ad hoc signatures for development.
+`Vimium.app` to Applications and open it on the test Mac. In Safari 17 or later, enable **Show features for web
+developers** under **Settings → Advanced**, then enable **Allow unsigned extensions** under
+**Settings → Developer**. Safari 16 and earlier put this option in the Develop menu.
+Enable Vimium under **Settings → Extensions** and grant access to the test site. The artifact uses
+ad hoc signing. Safari resets **Allow unsigned extensions** each time you quit it.
 
 For Apple Development signing, the same project can be generated with
 `./make.js package-safari bundle_id=<your.unique.bundle.id>` on a Mac with Deno and Xcode.
