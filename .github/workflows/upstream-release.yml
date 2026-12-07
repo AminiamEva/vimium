@@ -1,0 +1,87 @@
+name: Publish Safari releases from Vimium upstream
+
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  find-releases:
+    if: github.repository == 'AminiamEva/vimium'
+    runs-on: ubuntu-latest
+    outputs:
+      tags: ${{ steps.find.outputs.tags }}
+    steps:
+      - name: Find unpublished upstream versions
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          upstream_releases="$(gh api --paginate --slurp 'repos/philc/vimium/releases?per_page=100')"
+          upstream_tags="$(gh api 'repos/philc/vimium/git/matching-refs/tags/v')"
+          published="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100")"
+          tags="$(jq -cn \
+            --argjson releases "$upstream_releases" --argjson tags "$upstream_tags" \
+            --argjson published "$published" '
+              ([$releases[][] | select(.draft == false and .prerelease == false
+                and .published_at >= "2026-12-07T00:00:00Z") | .tag_name] +
+               [$tags[].ref | sub("^refs/tags/"; "")
+                | select(test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))
+                | select(ltrimstr("v") | split(".") | map(tonumber) | . > [2,4,2])])
+              | unique
+              | . - [$published[][] | select(.draft == false) | .tag_name | select(startswith("safari-")) | ltrimstr("safari-")]
+            ')"
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
+          echo "Upstream versions to build: $tags"
+
+  build:
+    needs: find-releases
+    if: needs.find-releases.outputs.tags != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        tag: ${{ fromJSON(needs.find-releases.outputs.tags) }}
+    uses: ./.github/workflows/safari.yml
+    with:
+      upstream_tag: ${{ matrix.tag }}
+
+  publish:
+    needs: [find-releases, build]
+    if: always() && needs.build.result != 'skipped' && needs.find-releases.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        tag: ${{ fromJSON(needs.find-releases.outputs.tags) }}
+    concurrency:
+      group: safari-release-${{ matrix.tag }}
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      UPSTREAM_TAG: ${{ matrix.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: Vimium-macOS-arm64-${{ matrix.tag }}
+          path: release
+      - name: Publish verified Safari build
+        run: |
+          set -euo pipefail
+          tag="safari-$UPSTREAM_TAG"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            exit 0
+          fi
+          git fetch release/release-source.bundle "refs/tags/$tag"
+          git push origin "FETCH_HEAD:refs/tags/$tag"
+          gh release create "$tag" release/Vimium-macOS-arm64.zip \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --title "Vimium $UPSTREAM_TAG for Safari" \
+            --notes "Apple Silicon Safari development build based on philc/vimium tag \`$UPSTREAM_TAG\`. The app uses ad hoc signing. See SAFARI.md for installation."

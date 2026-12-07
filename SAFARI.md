@@ -45,3 +45,12 @@ workflow requires no developer certificate or provisioning secrets.
    switch focus away and release it. Return to the page and check that scrolling remains stopped.
 4. With no commands running, inspect a Safari performance recording for recurring Vimium animation
    frames. Open Vomnibar and run a tab command after the background worker has gone idle.
+
+## Upstream releases
+
+The fork's default branch is `main`. The release workflow checks `philc/vimium` hourly for formal
+releases and new stable version tags after `v2.4.2`, the tag baseline at setup. It builds each
+unpublished upstream version against the Safari port, then publishes a corresponding `safari-*`
+GitHub Release with the Apple Silicon development ZIP. The release tag points to the exact built
+source. A merge conflict or a failed build must be resolved before that version can be published.
+You can also run the release check manually from the Actions tab.

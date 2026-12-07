@@ -4,6 +4,15 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      upstream_tag:
+        description: Optional upstream tag to test with the Safari port
+        type: string
+  workflow_call:
+    inputs:
+      upstream_tag:
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -19,6 +28,24 @@ jobs:
       PUPPETEER_SKIP_DOWNLOAD: "true"
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Merge tagged upstream source for the build
+        if: inputs.upstream_tag != ''
+        env:
+          UPSTREAM_TAG: ${{ inputs.upstream_tag }}
+        run: |
+          git check-ref-format "refs/tags/$UPSTREAM_TAG"
+          git fetch --no-tags https://github.com/philc/vimium.git "refs/tags/$UPSTREAM_TAG"
+          release_ref="refs/tags/safari-$UPSTREAM_TAG"
+          if git show-ref --verify --quiet "$release_ref"; then
+            git merge-base --is-ancestor FETCH_HEAD "$release_ref"
+            git checkout --detach "$release_ref"
+            exit 0
+          fi
+          git -c user.name=Aminiam -c user.email=101445917+AminiamEva@users.noreply.github.com \
+            merge --no-edit FETCH_HEAD
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.7.12
@@ -51,11 +78,6 @@ jobs:
           codesign --verify --deep --strict "$app"
           lipo "$app/Contents/MacOS/Vimium" -verify_arch arm64
           ditto -c -k --keepParent "$app" dist/safari/Vimium-macOS-arm64.zip
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Vimium-macOS-arm64
-          path: dist/safari/Vimium-macOS-arm64.zip
-          if-no-files-found: error
       - name: Check PlugInKit registration
         run: |
           app=dist/safari/DerivedData/Build/Products/Debug/Vimium.app
@@ -67,4 +89,19 @@ jobs:
           pluginkit -av "$extension"
           registered="$(pluginkit -mADvvv -p com.apple.Safari.web-extension -i "$identifier")"
           printf '%s\n' "$registered"
-          [[ "$registered" == *"$identifier"* ]]
+          [[ "$registered" == *"$extension"* ]]
+
+      - name: Bundle the exact release source
+        if: inputs.upstream_tag != ''
+        env:
+          UPSTREAM_TAG: ${{ inputs.upstream_tag }}
+        run: |
+          git update-ref "refs/tags/safari-$UPSTREAM_TAG" HEAD
+          git bundle create dist/safari/release-source.bundle "refs/tags/safari-$UPSTREAM_TAG"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Vimium-macOS-arm64${{ inputs.upstream_tag && format('-{0}', inputs.upstream_tag) || '' }}
+          path: |
+            dist/safari/Vimium-macOS-arm64.zip
+            dist/safari/release-source.bundle
+          if-no-files-found: error
