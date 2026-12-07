@@ -181,3 +181,7 @@ See [CHANGELOG](CHANGELOG.md) for the major changes in each release.
 ## License
 
 Copyright (c) Phil Crosby, Ilya Sukhar. See [MIT-LICENSE.txt](MIT-LICENSE.txt) for details.
+
+## Safari development build
+
+See [Vimium for Safari](SAFARI.md) for the macOS workflow, development signing and Safari smoke test.
