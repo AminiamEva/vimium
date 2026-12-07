@@ -36,8 +36,9 @@ jobs:
         run: |
           xcodebuild -project dist/safari/Vimium/Vimium.xcodeproj -scheme Vimium \
             -configuration Debug -destination 'generic/platform=macOS' \
-            -derivedDataPath dist/safari/DerivedData ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build
-      - name: Sign and validate development app
+            -derivedDataPath dist/safari/DerivedData ARCHS=arm64 ENABLE_DEBUG_DYLIB=NO \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= build
+      - name: Validate and package development app
         run: |
           app=dist/safari/DerivedData/Build/Products/Debug/Vimium.app
           extension="$(find "$app/Contents/PlugIns" -maxdepth 1 -name '*.appex' -print -quit)"
@@ -47,8 +48,6 @@ jobs:
           test "$(jq -r '.manifest_version' "$manifest")" = 3
           worker="$(jq -er '.background.service_worker' "$manifest")"
           test -f "$(dirname "$manifest")/$worker"
-          codesign --force --sign - "$extension"
-          codesign --force --sign - "$app"
           codesign --verify --deep --strict "$app"
           lipo "$app/Contents/MacOS/Vimium" -verify_arch arm64
           ditto -c -k --keepParent "$app" dist/safari/Vimium-macOS-arm64.zip
@@ -57,3 +56,15 @@ jobs:
           name: Vimium-macOS-arm64
           path: dist/safari/Vimium-macOS-arm64.zip
           if-no-files-found: error
+      - name: Check PlugInKit registration
+        run: |
+          app=dist/safari/DerivedData/Build/Products/Debug/Vimium.app
+          installed="$RUNNER_TEMP/Vimium.app"
+          ditto "$app" "$installed"
+          extension="$installed/Contents/PlugIns/Vimium Extension.appex"
+          identifier="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$extension/Contents/Info.plist")"
+          codesign -d --entitlements :- "$extension"
+          pluginkit -av "$extension"
+          registered="$(pluginkit -mADvvv -p com.apple.Safari.web-extension -i "$identifier")"
+          printf '%s\n' "$registered"
+          [[ "$registered" == *"$identifier"* ]]
